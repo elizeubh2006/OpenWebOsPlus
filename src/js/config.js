@@ -3,6 +3,9 @@ import {normalizeMusicConfig} from './builtin-music.js';
 
 const STORAGE_KEY = 'openwebosplus.config.v1';
 
+// Stored preferences and USB imports cannot enable providers in this release.
+export const AI_ENABLED = false;
+
 // Layout version of the settings (config.version). Changing what a setting
 // means, its type or its name? Bump this and add a step to migrateConfig():
 // stored settings and restored backups from older versions both go through

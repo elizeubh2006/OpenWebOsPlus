@@ -4,15 +4,14 @@ Services the settings RPCs Open WebOS Plus's AI Voice tab sends over the local
 WebSocket (ws://127.0.0.1:8678), bypassing the webOS ACG private bus that
 blocks non-root luna-send calls.
 
-API keys stay in config.json on disk and are never returned in full to
-clients except via explicit getApiKey-style fields used by the settings UI
-for edit-in-place (still only on the TV).
+Only non-sensitive settings are persisted. AI is disabled in this release.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import tempfile
 import time
 from typing import Any, Optional
 
@@ -26,18 +25,19 @@ EXAMPLE_PATH = os.environ.get(
     "OPEN_WEBOS_PLUS_VOICE_CONFIG_EXAMPLE", "/media/developer/apps/usr/palm/applications/io.github.elizeubh2006.openwebosplus/voice/config.example.json"
 )
 
-PLACEHOLDER_KEY = "xai-..."
-PLACEHOLDER_GEMINI = "AIza..."
-PLACEHOLDER_OPENROUTER = "sk-or-..."
+AI_ENABLED = False
+
+
+def require_ai() -> None:
+    if not AI_ENABLED:
+        raise RuntimeError("Inteligência artificial desativada")
+
 
 DEFAULTS: dict[str, Any] = {
     "ai_provider": "xai",  # xai | gemini | openrouter
     "auth_mode": "API_KEY",  # API_KEY | SUPERGROK_OAUTH
-    "xai_api_key": PLACEHOLDER_KEY,
-    "gemini_api_key": "",
     "gemini_model": "gemini-3.8-flash",
     "gemini_stt_model": "gemini-3.5-transcribe",
-    "openrouter_api_key": "",
     "openrouter_model": "openai/gpt-6-luna",
     "openrouter_stt_model": "openai/gpt-transcribe",
     "stt_language": "en",
@@ -60,6 +60,32 @@ DEFAULTS: dict[str, Any] = {
     "use_socket_capture": True,
     "fresh_stream_per_press": False,
 }
+
+# Allow only known settings, including optional capture settings from the example.
+SETTING_NAMES = frozenset(DEFAULTS).union({
+    "capture_device", "capture_gain", "disable_native_voice",
+    "end_silence_sec", "max_capture_sec", "mic_hot_rms",
+    "mic_hot_timeout_sec", "min_capture_sec", "native_close_app_ids",
+    "native_voice_service_ids", "phased_stream_delay_sec", "renderer_kill_linger_sec",
+    "self_stream_delay_sec", "silence_rms", "speech_detect_rms",
+    "stream_hot_peak", "stream_ready_timeout_sec", "stt_live_stream",
+    "stt_target_peak", "tts_post_speech_sec", "use_alsa_capture",
+    "web_search_max_results", "web_search_mode", "web_search_timeout_s",
+    "web_search_workers", "close_voiceagent_during_capture",
+})
+
+
+def settings_only(data: dict[str, Any]) -> dict[str, Any]:
+    settings = {}
+    for name in SETTING_NAMES:
+        value = data.get(name)
+        if name in ("native_close_app_ids", "native_voice_service_ids"):
+            if isinstance(value, list) and all(isinstance(item, str) for item in value):
+                settings[name] = value
+        elif isinstance(value, (str, bool, int, float)):
+            settings[name] = value
+    return settings
+
 
 PUBLIC_KEYS = [
     "ai_provider",
@@ -183,6 +209,8 @@ XAI_ERROR_PATH = "/tmp/open-webos-plus-voice-xai-error.json"
 
 
 def save_last_xai_error(kind: str, message: str) -> None:
+    if not AI_ENABLED:
+        return
     payload = {
         "kind": kind or "error",
         "message": message or "",
@@ -231,7 +259,7 @@ def load_defaults() -> dict[str, Any]:
     out = dict(DEFAULTS)
     if os.path.isfile(EXAMPLE_PATH):
         try:
-            out.update(_read_json(EXAMPLE_PATH))
+            out.update(settings_only(_read_json(EXAMPLE_PATH)))
         except Exception as exc:  # noqa: BLE001
             print("[voice] bad example config: %s" % exc, flush=True)
     return out
@@ -246,7 +274,7 @@ def load_config() -> dict[str, Any]:
         disk = _read_json(CONFIG_PATH)
         if not isinstance(disk, dict):
             raise ValueError("config root must be an object")
-        merged.update(disk)
+        merged.update(settings_only(disk))
     except Exception as exc:  # noqa: BLE001
         print(
             "[voice] ERROR: bad config.json (%s) — using defaults; "
@@ -307,7 +335,7 @@ def load_config() -> dict[str, Any]:
 
 
 def mask_api_key(key: Any) -> str:
-    if not key or key in (PLACEHOLDER_KEY, PLACEHOLDER_GEMINI, PLACEHOLDER_OPENROUTER):
+    if is_placeholder_key(key):
         return ""
     key = str(key)
     if len(key) <= 8:
@@ -316,11 +344,7 @@ def mask_api_key(key: Any) -> str:
 
 
 def is_placeholder_key(key: Any) -> bool:
-    return not key or key in (
-        PLACEHOLDER_KEY,
-        PLACEHOLDER_GEMINI,
-        PLACEHOLDER_OPENROUTER,
-    )
+    return not key or str(key).endswith("...")
 
 
 def is_masked_key(value: Any) -> bool:
@@ -339,14 +363,16 @@ def _ensure_config_dir() -> None:
 
 def write_config(config: dict[str, Any]) -> None:
     _ensure_config_dir()
-    tmp_path = CONFIG_PATH + ".tmp"
-    with open(tmp_path, "w", encoding="utf-8") as fh:
-        fh.write(json.dumps(config, indent=2) + "\n")
-    os.replace(tmp_path, CONFIG_PATH)
+    # Create the replacement with mode 0600 before writing the first byte.
+    fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(CONFIG_PATH)))
     try:
-        os.chmod(CONFIG_PATH, 0o600)
-    except OSError:
-        pass
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(settings_only(config), fh, indent=2)
+            fh.write("\n")
+        os.replace(tmp_path, CONFIG_PATH)
+    except Exception:
+        os.unlink(tmp_path)
+        raise
 
 
 def provider_key_configured(config: dict[str, Any] | None = None) -> bool:
@@ -479,6 +505,7 @@ def apply_updates(updates: dict[str, Any]) -> tuple[dict[str, Any], bool]:
     if not isinstance(updates, dict):
         raise ValueError("Invalid config payload")
 
+    require_ai()
     config = load_config()
     changed = False
 

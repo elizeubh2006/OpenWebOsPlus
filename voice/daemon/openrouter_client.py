@@ -15,6 +15,7 @@ import urllib.error
 import urllib.request
 from typing import Callable, Optional
 
+import config_store
 from grok_client import ChatResult, SYSTEM_PROMPT, _urlopen_retry
 
 OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -192,6 +193,7 @@ def transcribe_openrouter(
         method="POST",
     )
     try:
+        config_store.require_ai()
         with urllib.request.urlopen(req, timeout=40) as resp:
             raw = resp.read().decode("utf-8", errors="replace")
             data = json.loads(raw) if raw.strip() else {}

@@ -1,4 +1,4 @@
-import {configFromBackup, loadConfig, saveConfig, TIMEZONE_OPTIONS, coerceScreensaverMinutes} from './config.js';
+import {AI_ENABLED, configFromBackup, loadConfig, saveConfig, TIMEZONE_OPTIONS, coerceScreensaverMinutes} from './config.js';
 import {listInstalledApps} from './apps.js';
 import {lgHomeAppsToAdd} from './lg-home.js';
 import {isAppInstalled, loadAppCatalog, rememberApps, resolvePinnedApp, setIconSrc, lazyLoadIcon} from './app-catalog.js';
@@ -1544,7 +1544,7 @@ export function createSettingsPanel(panel, getConfig, options) {
       });
     });
 
-    xaiRow = makeKeyRow('Grok API key', 2001, 'xai-…');
+    xaiRow = makeKeyRow('Grok API key', 2001, '');
     aiApiKeyInput = xaiRow.input;
     aiApiKeyShowBtn = xaiRow.showBtn;
     aiKeySection.appendChild(xaiRow.row);
@@ -1553,7 +1553,7 @@ export function createSettingsPanel(panel, getConfig, options) {
     aiApiKeyHint.textContent = 'Get a key at console.x.ai — stored only on this TV. Leave blank to keep the current key.';
     aiKeySection.appendChild(aiApiKeyHint);
 
-    gemRow = makeKeyRow('Gemini key', 2003, 'AIza…');
+    gemRow = makeKeyRow('Gemini key', 2003, '');
     aiGeminiKeyInput = gemRow.input;
     aiGeminiKeyShowBtn = gemRow.showBtn;
     aiKeySection.appendChild(gemRow.row);
@@ -1562,7 +1562,7 @@ export function createSettingsPanel(panel, getConfig, options) {
     aiGeminiKeyHint.textContent = 'Optional. Google AI Studio key (usually starts with AIza). Leave blank to keep current.';
     aiKeySection.appendChild(aiGeminiKeyHint);
 
-    orRow = makeKeyRow('OpenRouter key', 2005, 'sk-or-…');
+    orRow = makeKeyRow('OpenRouter key', 2005, '');
     aiOpenRouterKeyInput = orRow.input;
     aiOpenRouterKeyShowBtn = orRow.showBtn;
     aiKeySection.appendChild(orRow.row);
@@ -1763,19 +1763,21 @@ export function createSettingsPanel(panel, getConfig, options) {
     aiPowerSection.appendChild(aiOtherVoice);
     const aiPowerHint = document.createElement('p');
     aiPowerHint.className = 'settings-hint';
-    aiPowerHint.textContent =
-      'Answers the Voice button on the Magic Remote with Grok, Gemini or OpenRouter. ' +
+    aiPowerHint.textContent = !AI_ENABLED
+      ? 'A integração com inteligência artificial está prevista para uma próxima versão.'
+      : 'Answers the Voice button on the Magic Remote with Grok, Gemini or OpenRouter. ' +
       'It runs in the background as root (Homebrew Channel). Turning it off hands the ' +
       'button back to LG and keeps your keys and sign-in.';
     aiPowerSection.appendChild(aiPowerHint);
 
-    voiceOn = !!(config.launcher && config.launcher.voiceEnabled);
+    voiceOn = AI_ENABLED && !!(config.launcher && config.launcher.voiceEnabled);
 
     function paintVoicePower(message, kind) {
-      aiPowerBtn.textContent = voiceBusy
+      aiPowerBtn.setAttribute('aria-disabled', String(!AI_ENABLED));
+      aiPowerBtn.textContent = !AI_ENABLED ? 'Indisponível' : voiceBusy
         ? (voiceOn ? 'Turning off…' : 'Turning on…')
         : (voiceOn ? 'Turn off' : 'Turn on');
-      aiPowerStatus.textContent = message || (voiceOn ? 'On' : 'Off');
+      aiPowerStatus.textContent = !AI_ENABLED ? 'Desativado' : message || (voiceOn ? 'On' : 'Off');
       aiPowerStatus.className = 'settings-hint ai-status-line ' +
         (kind === 'err' ? 'ai-status-err' : (voiceOn ? 'ai-status-ok' : 'ai-status-warn'));
       [aiKeySection, aiProviderSection, aiVoiceSection, aiStatusSection].forEach(function (el) {
@@ -1810,7 +1812,7 @@ export function createSettingsPanel(panel, getConfig, options) {
     }
 
     aiPowerBtn.addEventListener('click', function () {
-      if (voiceBusy) return;
+      if (!AI_ENABLED || voiceBusy) return;
       // Not disabled while busy: a disabled button drops focus.
       voiceBusy = true;
       const turningOn = !voiceOn;
@@ -1882,7 +1884,7 @@ export function createSettingsPanel(panel, getConfig, options) {
         : 'xai';
       aiApiKeyInput.type = 'password';
       aiApiKeyInput.value = '';
-      aiApiKeyInput.placeholder = xaiConfigured ? (xaiMasked || '••••••••') : 'xai-…';
+      aiApiKeyInput.placeholder = xaiConfigured ? (xaiMasked || '••••••••') : '';
       aiApiKeyShowBtn.textContent = 'Show';
       aiApiKeyHint.textContent = xaiConfigured
         ? ('Grok API key on file: ' + xaiMasked + ' — leave blank to keep it.')
@@ -1911,7 +1913,7 @@ export function createSettingsPanel(panel, getConfig, options) {
       paintOauthFromStatus({}, aiLoadedConfig);
       aiGeminiKeyInput.type = 'password';
       aiGeminiKeyInput.value = '';
-      aiGeminiKeyInput.placeholder = gemConfigured ? (gemMasked || '••••••••') : 'AIza…';
+      aiGeminiKeyInput.placeholder = gemConfigured ? (gemMasked || '••••••••') : '';
       aiGeminiKeyShowBtn.textContent = 'Show';
       aiGeminiKeyHint.textContent = gemConfigured
         ? ('Current Gemini key: ' + gemMasked + ' — leave blank to keep it')
@@ -1919,7 +1921,7 @@ export function createSettingsPanel(panel, getConfig, options) {
       if (aiOpenRouterKeyInput) {
         aiOpenRouterKeyInput.type = 'password';
         aiOpenRouterKeyInput.value = '';
-        aiOpenRouterKeyInput.placeholder = orConfigured ? (orMasked || '••••••••') : 'sk-or-…';
+        aiOpenRouterKeyInput.placeholder = orConfigured ? (orMasked || '••••••••') : '';
       }
       if (aiOpenRouterKeyShowBtn) aiOpenRouterKeyShowBtn.textContent = 'Show';
       if (aiOpenRouterKeyHint) {
@@ -1994,6 +1996,7 @@ export function createSettingsPanel(panel, getConfig, options) {
     }
 
     function loadAiTab(isRetry) {
+      if (!AI_ENABLED) return;
       clearTimeout(aiRetryTimer);
       if (isRetry !== true) aiLoadRetries = 0;
       if (!voiceOn) {
@@ -4002,6 +4005,10 @@ export function createSettingsPanel(panel, getConfig, options) {
     saveBtn.addEventListener('click', function () {
       // AI tab: send the voice service its settings only.
       if (activeSettingsTab === 'ai') {
+        if (!AI_ENABLED) {
+          if (options.onToast) options.onToast('Inteligência artificial desativada');
+          return;
+        }
         const payload = {
           ai_provider: (aiProviderSelect && aiProviderSelect.value) || 'xai',
           overlay_auto_dismiss_sec: parseInt(aiDismissSelect.value, 10) || 8,

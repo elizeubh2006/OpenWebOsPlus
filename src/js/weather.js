@@ -11,7 +11,11 @@ import {compatFetch} from './compat.js';
 
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 const GEOCODE_URL = 'https://geocoding-api.open-meteo.com/v1/search';
-const CACHE_KEY = 'openwebosplus.weather.v1';
+// Both the request location and the Open-Meteo response contain coordinates.
+let forecastCache = null;
+try {
+  localStorage.removeItem('openwebosplus.weather.v1');
+} catch (err) { /* Storage may be blocked. */ }
 // Same staleness window as the Android app's cache.
 const STALE_MS = 15 * 60 * 1000;
 const CHECK_MS = 5 * 60 * 1000;
@@ -315,21 +319,6 @@ function sameLocation(a, b) {
     Math.abs(a.longitude - b.longitude) < 0.001;
 }
 
-function readCache() {
-  try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch (err) {
-    return null;
-  }
-}
-
-function writeCache(entry) {
-  try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(entry));
-  } catch (err) { /* storage full / blocked — keep the in-memory copy */ }
-}
-
 // ── Rendering ─────────────────────────────────────────────────────────────
 
 function escapeHtml(s) {
@@ -460,7 +449,7 @@ export function createWeatherPanel(el, getConfig, options) {
   }
 
   function paintFromCache(c) {
-    const cache = readCache();
+    const cache = forecastCache;
     if (!cache || !sameLocation(cache.location, c.location)) return null;
     return renderPanel(el, cache.data, c) ? cache : null;
   }
@@ -469,7 +458,7 @@ export function createWeatherPanel(el, getConfig, options) {
     if (fetching) return fetching;
     const location = c.location;
     fetching = getJson(forecastUrl(location)).then(function (data) {
-      writeCache({location: location, fetchedAt: Date.now(), data: data});
+      forecastCache = {location, fetchedAt: Date.now(), data};
       const latest = cfg();
       if (latest.enabled && sameLocation(latest.location, location) && renderPanel(el, data, latest)) {
         el.hidden = false;

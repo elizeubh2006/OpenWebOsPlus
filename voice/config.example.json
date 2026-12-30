@@ -1,10 +1,7 @@
 {
   "ai_provider": "xai",
-  "xai_api_key": "xai-...",
-  "gemini_api_key": "",
   "gemini_model": "gemini-3.8-flash",
   "gemini_stt_model": "gemini-3.5-transcribe",
-  "openrouter_api_key": "",
   "openrouter_model": "openai/gpt-6-luna",
   "openrouter_stt_model": "openai/gpt-transcribe",
   "stt_language": "en",

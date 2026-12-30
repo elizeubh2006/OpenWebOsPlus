@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """SuperGrok / SuperGrok Heavy OIDC device-code auth (same client as Grok CLI).
 
-Ported from macos-grok-agent `supergrok_auth.rs`. Tokens are stored under
-/home/root/.config/open-webos-plus-voice/oauth.json and used as Bearer for api.x.ai.
+Ported from macos-grok-agent. OAuth sessions are never written to disk.
 """
 
 from __future__ import annotations
@@ -16,18 +15,15 @@ import urllib.parse
 import urllib.request
 from typing import Any, Optional
 
-CLIENT_ID = "b1a00492-073a-47ea-816f-4c329264a828"
+import config_store
+
+CLIENT_ID = ""
 DEVICE_CODE_URL = "https://auth.x.ai/oauth2/device/code"
 TOKEN_URL = "https://auth.x.ai/oauth2/token"
 SCOPE = "openid profile email offline_access api:access grok-cli:access"
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 
-CONFIG_DIR = os.environ.get(
-    "OPEN_WEBOS_PLUS_VOICE_CONFIG_DIR", "/home/root/.config/open-webos-plus-voice"
-)
-OAUTH_PATH = os.environ.get(
-    "OPEN_WEBOS_PLUS_VOICE_OAUTH", os.path.join(CONFIG_DIR, "oauth.json")
-)
+_session: Optional[dict[str, Any]] = None
 CLI_AUTH_CANDIDATES = (
     "/home/root/.grok/auth.json",
     "/tmp/grok-auth.json",
@@ -91,29 +87,15 @@ def _email_from_jwt(jwt: str) -> Optional[str]:
     return None
 
 
-def _ensure_dir() -> None:
-    if not os.path.isdir(CONFIG_DIR):
-        os.makedirs(CONFIG_DIR, mode=0o700, exist_ok=True)
-
-
 def load_session() -> Optional[dict[str, Any]]:
-    if not os.path.isfile(OAUTH_PATH):
+    if not config_store.AI_ENABLED or not _session:
         return None
-    try:
-        with open(OAUTH_PATH, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
-    except Exception:
-        return None
-    if not isinstance(data, dict) or not data.get("access_token"):
-        return None
-    return data
+    return dict(_session)
 
 
 def _set_config_auth_mode_oauth() -> None:
     """Persist SuperGrok as the active auth mode so Settings does not snap back."""
     try:
-        import config_store
-
         cfg = config_store.load_config()
         if normalize_auth_mode(cfg.get("auth_mode")) == "SUPERGROK_OAUTH":
             return
@@ -135,28 +117,18 @@ def _reset_probe(ok: Optional[bool] = None, err: str = "") -> None:
 
 
 def save_session(session: dict[str, Any]) -> None:
-    _ensure_dir()
-    tmp = OAUTH_PATH + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(session, fh, indent=2)
-        fh.write("\n")
-    os.replace(tmp, OAUTH_PATH)
-    try:
-        os.chmod(OAUTH_PATH, 0o600)
-    except OSError:
-        pass
+    global _session
+    config_store.require_ai()
+    _session = dict(session)
     _reset_probe(True, "")
     _set_config_auth_mode_oauth()
 
 
 def clear_session() -> None:
+    global _session
     cancel_login()
     _reset_probe(False, "")
-    try:
-        if os.path.isfile(OAUTH_PATH):
-            os.remove(OAUTH_PATH)
-    except OSError:
-        pass
+    _session = None
 
 
 def _access_expires_at(session: dict[str, Any]) -> float:
@@ -295,6 +267,7 @@ def session_info() -> dict[str, Any]:
 
 
 def _form_post(url: str, fields: list[tuple[str, str]], timeout: float = 20.0) -> tuple[int, str]:
+    config_store.require_ai()
     body = urllib.parse.urlencode(fields).encode("utf-8")
     req = urllib.request.Request(
         url,
@@ -519,6 +492,7 @@ def get_valid_access_token() -> str:
 
 
 def import_cli_auth(path: Optional[str] = None) -> dict[str, Any]:
+    config_store.require_ai()
     paths = [path] if path else list(CLI_AUTH_CANDIDATES)
     last_err = "Auth file not found"
     chosen = ""

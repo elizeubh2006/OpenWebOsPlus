@@ -106,7 +106,9 @@ O backup registra a versão e o esquema de configuração. Dados antigos passam 
 
 ## Voz opcional
 
-A voz vem desativada. Em **Settings → AI Voice → Voice assistant**, configure xAI (Grok), SuperGrok, Gemini ou OpenRouter e salve. A tecla Voice do Magic Remote permite abrir aplicativos, mudar entrada, canal e volume, controlar legendas, definir temporizador, desligar a TV e fazer perguntas. Um indicador mostra a escuta. O cartão exibe a pergunta e reproduz a resposta.
+A integração com xAI, Gemini e OpenRouter está desativada nesta versão. O launcher funciona sem credenciais. A configuração pela TV e o armazenamento seguro estão previstos no [roadmap](docs/ROADMAP.md).
+
+Os detalhes abaixo descrevem a implementação de referência para desenvolvimento futuro.
 
 O daemon roda como root, reinicia após atualização e usa `/var/lib/webosbrew/init.d/45-open-webos-plus-voice`. Desativar a voz interrompe o serviço e remove o cartão e o script de inicialização. Os dados em `/home/root/.config/open-webos-plus-voice/` permanecem. O log fica em `/tmp/open-webos-plus-voice.log`. Evite dois assistentes ativos na mesma tecla, inclusive VoxRelay, ou outra distribuição na mesma porta.
 
@@ -123,7 +125,7 @@ As requisições usam `type`, `params` e `id`. A resposta `configResult` traz `i
 
 ## Segurança e privacidade
 
-Os scripts de instalação podem alterar o acesso SSH e executar comandos como root. Revise a senha padrão, a verificação da identidade do host e os arquivos de inicialização antes de usar. Não publique chaves, tokens, logs ou backups pessoais. O clima consulta serviços externos com a localização escolhida. A voz pode enviar áudio, transcrições e perguntas aos provedores configurados. Imagens e vídeos remotos envolvem conexões diretas da TV aos respectivos servidores.
+Os scripts de instalação podem alterar o acesso SSH e executar comandos como root. O instalador legado para macOS exige destino explícito e não fornece senha padrão. Revise a verificação da identidade do host e os arquivos de inicialização antes de usar. Não publique chaves, tokens, logs ou backups pessoais. O clima consulta serviços externos com a localização escolhida. A cidade e suas coordenadas permanecem nas preferências. A previsão fica em memória e precisa de rede na primeira consulta após reabrir o aplicativo. A voz pode enviar áudio, transcrições e perguntas aos provedores configurados. Imagens e vídeos remotos envolvem conexões diretas da TV aos respectivos servidores.
 
 ## Licenciamento
 
@@ -133,7 +135,7 @@ O [manifesto musical](assets/music/manifest.json) credita as faixas ambiente a F
 
 O pacote inclui o webOSTV.js da LGE TV Lab com a licença Apache 2.0 e o gerador de QR Code de Kazuhiko Arase sob MIT. QR Code é marca registrada da DENSO WAVE INCORPORATED.
 
-Antes de redistribuir, confira a procedência das fotos locais, os créditos por faixa, os ícones e marcas de aplicativos, as capturas, as licenças das bibliotecas empacotadas e os termos dos provedores de mídia e IA.
+Antes de redistribuir, confirme as licenças e os avisos das adaptações de Atmosphere (clima), macos-grok-agent (OAuth) e couchy-launcher (catálogo aéreo). Confira a procedência das fotos locais, os créditos por faixa, os ícones e marcas de aplicativos, as capturas, as licenças das bibliotecas empacotadas e os termos dos provedores de mídia e IA.
 
 ## Autor e mantenedor
 

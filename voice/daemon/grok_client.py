@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from typing import Callable, Iterator, Optional
 from urllib.parse import quote, urlencode
 
+import config_store
+
 PCM_CHUNK_BYTES = 3200
 STT_HOST = "api.x.ai"
 
@@ -136,13 +138,23 @@ def _create_connection_prefer_ipv4(address, *args, **kwargs):
 socket.create_connection = _create_connection_prefer_ipv4  # type: ignore[assignment]
 
 
+def _tls_context() -> ssl.SSLContext:
+    ctx = ssl.create_default_context()
+    if hasattr(ctx, "minimum_version"):
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    else:  # Older OpenSSL builds without minimum_version.
+        ctx.options |= ssl.OP_NO_TLSv1 | ssl.OP_NO_TLSv1_1
+    return ctx
+
+
 def _urlopen_retry(req: urllib.request.Request, *, timeout: float, retries: int = 1):
     """urlopen with one retry on 429/5xx or transient network errors."""
+    config_store.require_ai()
     last: Optional[BaseException] = None
     attempts = max(1, int(retries) + 1)
     for i in range(attempts):
         try:
-            return urllib.request.urlopen(req, timeout=timeout)
+            return urllib.request.urlopen(req, timeout=timeout, context=_tls_context())
         except urllib.error.HTTPError as exc:
             last = exc
             if exc.code not in (429, 500, 502, 503, 504) or i + 1 >= attempts:
@@ -287,7 +299,8 @@ class MiniWebSocket:
         self._sock: Optional[socket.socket] = None
 
     def connect(self) -> None:
-        ctx = ssl.create_default_context()
+        config_store.require_ai()
+        ctx = _tls_context()
         # TV WAN can be slow; 3s timed out mid-turn ("STT connect failed:
         # The read operation timed out") and forced a bad second pass ("Cue").
         # Keep connect snappy on TV WAN — slow TLS used to sit 8–16s and miss
@@ -1858,19 +1871,21 @@ def synthesize_speech(
 
 
 def main(argv: Optional[list[str]] = None) -> int:
+    if not config_store.AI_ENABLED:
+        return 78
     import argparse
     from pathlib import Path
 
     parser = argparse.ArgumentParser(description="Test Grok STT + chat from PCM file")
     parser.add_argument("--pcm", required=True, help="raw PCM16 16kHz mono file")
-    parser.add_argument("--api-key", default=os.environ.get("XAI_API_KEY", ""))
+    parser.add_argument("--api-key", default="")
     parser.add_argument("--language", default="en")
     parser.add_argument("--model", default="grok-4-fast")
     parser.add_argument("--no-chat", action="store_true")
     args = parser.parse_args(argv)
 
     if not args.api_key:
-        print("Set XAI_API_KEY or pass --api-key", file=sys.stderr)
+        print("Pass --api-key", file=sys.stderr)
         return 2
 
     pcm = Path(args.pcm).read_bytes()

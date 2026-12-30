@@ -40,3 +40,5 @@ dist
 node_modules
 
 /backup_old_incorrect.zip
+/voice/config.json
+/voice/oauth.json

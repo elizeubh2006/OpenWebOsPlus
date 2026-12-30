@@ -16,6 +16,7 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Callable, Optional
 
+import config_store
 from grok_client import ChatResult, SYSTEM_PROMPT
 
 GEMINI_API_ROOT = "https://generativelanguage.googleapis.com/v1beta"
@@ -91,6 +92,7 @@ def _http_json(
         headers={"Content-Type": "application/json"},
         method="POST",
     )
+    config_store.require_ai()
     return urllib.request.urlopen(req, timeout=timeout)
 
 
@@ -262,6 +264,7 @@ def _gemini_transcribe_interactions(
         method="POST",
     )
     try:
+        config_store.require_ai()
         with urllib.request.urlopen(req, timeout=90) as resp:
             raw = resp.read().decode("utf-8", errors="replace")
             payload = json.loads(raw) if raw.strip() else {}
@@ -479,6 +482,7 @@ def synthesize_gemini_speech(
         method="POST",
     )
     try:
+        config_store.require_ai()
         with urllib.request.urlopen(req, timeout=40) as resp:
             raw = resp.read().decode("utf-8", errors="replace")
             payload = json.loads(raw) if raw.strip() else {}

@@ -4,8 +4,8 @@
 #
 # Usage:
 #   ./install2tvfrommacos.sh
-#   TV_IP=192.168.0.79 ./install2tvfrommacos.sh
-#   TV_IP=192.168.0.79 LAUNCH=0 ./install2tvfrommacos.sh
+#   TV_IP=192.0.2.1 ./install2tvfrommacos.sh
+#   TV_IP=192.0.2.1 LAUNCH=0 ./install2tvfrommacos.sh
 #   SSH_ONLY=1 ./install2tvfrommacos.sh          # SSH setup only, no build/install
 #
 # Prerequisites:
@@ -17,20 +17,20 @@
 # file 1970-01-01 and some TVs (webOS 5) refuse to install that IPK.
 #
 # Environment:
-#   TV_IP          TV IP address (default: 192.168.0.79)
+#   TV_IP          TV IP address (required)
 #   DEVICE         ares device name (default: webos)
 #   SSH_KEY        SSH key name under ~/.ssh (default: webos_deploy)
-#   ROOT_PASSWORD  Root SSH password for first-time key setup (default: alpine)
+#   ROOT_PASSWORD  Root SSH password for first-time key setup (required only for setup)
 #   LAUNCH         Launch app after install: 1 or 0 (default: 1)
 #   SETUP_DEVICE   Run ares-setup-device: 1 or 0 (default: 1)
 #   SSH_ONLY       Only set up SSH + ares device, skip build/install: 1 or 0 (default: 0)
 
 set -euo pipefail
 
-TV_IP="${TV_IP:-192.168.0.79}"
+TV_IP="${TV_IP:?Set TV_IP explicitly}"
 DEVICE="${DEVICE:-webos}"
 SSH_KEY="${SSH_KEY:-webos_deploy}"
-ROOT_PASSWORD="${ROOT_PASSWORD:-alpine}"
+ROOT_PASSWORD="${ROOT_PASSWORD:-}"
 LAUNCH="${LAUNCH:-1}"
 SETUP_DEVICE="${SETUP_DEVICE:-1}"
 SSH_ONLY="${SSH_ONLY:-0}"
@@ -186,11 +186,12 @@ install_key_on_tv() {
 	section "Installing SSH key on TV"
 	local pubkey
 	pubkey="$(cat "${SSH_KEY_PATH}.pub")"
+	[ -n "$ROOT_PASSWORD" ] || die "Set ROOT_PASSWORD for first-time setup"
 	local askpass
 	askpass="$(mktemp -t webos-root-askpass.XXXXXX)"
 	chmod 700 "$askpass"
-	printf '#!/bin/sh\nprintf "%%s" "%s"\n' "$ROOT_PASSWORD" >"$askpass"
-	DISPLAY=:0 SSH_ASKPASS="$askpass" SSH_ASKPASS_REQUIRE=force \
+	printf '%s\n' '#!/bin/sh' 'printf "%s" "$ROOT_PASSWORD"' >"$askpass"
+	ROOT_PASSWORD="$ROOT_PASSWORD" DISPLAY=:0 SSH_ASKPASS="$askpass" SSH_ASKPASS_REQUIRE=force \
 		ssh -o StrictHostKeyChecking=no \
 			-o PreferredAuthentications=password \
 			-o PubkeyAuthentication=no \

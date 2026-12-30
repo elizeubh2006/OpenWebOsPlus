@@ -626,28 +626,9 @@ def load_config(path: Optional[str] = None) -> dict[str, Any]:
                         ("use_socket_capture", True),
                         ("fresh_stream_per_press", False),
                     )
-                    needs_migration = any(
-                        data.get(key) != value for key, value in required
-                    )
-                    if str(data.get("capture_mode") or "").strip() != CAPTURE_MODE_SELF:
-                        print(
-                            "[voice] migrating capture_mode to self_stream",
-                            flush=True,
-                        )
+                    data = config_store.settings_only(data)
                     for key, value in required:
                         data[key] = value
-                    if needs_migration:
-                        try:
-                            p.write_text(
-                                json.dumps(data, indent=2) + "\n",
-                                encoding="utf-8",
-                            )
-                            print(
-                                "[voice] persisted clean self_stream capture config",
-                                flush=True,
-                            )
-                        except OSError:
-                            pass
                     return data
                 print(
                     "[voice] config root not an object in %s — trying next"
@@ -665,7 +646,6 @@ def load_config(path: Optional[str] = None) -> dict[str, Any]:
         flush=True,
     )
     return {
-        "xai_api_key": "xai-...",
         "ai_provider": "xai",
         "stt_language": "en",
         "chat_model": "grok-4.6",
@@ -684,11 +664,12 @@ def load_config(path: Optional[str] = None) -> dict[str, Any]:
 
 class GrokVoiceDaemon:
     def __init__(self, config: dict[str, Any]) -> None:
+        config_store.require_ai()
         self.config = config
         self.ai_provider = str(config.get("ai_provider") or "xai").strip().lower()
         if self.ai_provider not in ("xai", "gemini", "openrouter"):
             self.ai_provider = "xai"
-        api_key = config.get("xai_api_key") or os.environ.get("XAI_API_KEY", "")
+        api_key = config.get("xai_api_key") or ""
         if not api_key or api_key.startswith("xai-..."):
             # Stay alive without a key so the Luna service + settings UI remain
             # reachable; report the problem only when a voice session starts.
@@ -696,7 +677,7 @@ class GrokVoiceDaemon:
         self.api_key = api_key  # xAI key or SuperGrok access token
         self.auth_mode = supergrok_auth.normalize_auth_mode(config.get("auth_mode"))
         self._refresh_xai_bearer(log=True)
-        gem_key = config.get("gemini_api_key") or os.environ.get("GEMINI_API_KEY", "")
+        gem_key = config.get("gemini_api_key") or ""
         if not gem_key or str(gem_key).startswith("AIza..."):
             gem_key = ""
         self.gemini_api_key = gem_key
@@ -704,9 +685,7 @@ class GrokVoiceDaemon:
         self.gemini_stt_model = (
             config.get("gemini_stt_model") or DEFAULT_GEMINI_STT_MODEL
         )
-        or_key = config.get("openrouter_api_key") or os.environ.get(
-            "OPENROUTER_API_KEY", ""
-        )
+        or_key = config.get("openrouter_api_key") or ""
         if not or_key or str(or_key).startswith("sk-or-..."):
             or_key = ""
         self.openrouter_api_key = or_key
@@ -7323,6 +7302,8 @@ def _setup_file_logging(path: str = "/tmp/open-webos-plus-voice.log") -> None:
 
 
 def main() -> int:
+    if not config_store.AI_ENABLED:
+        return 78  # Disabled by release policy. The supervisor must not retry.
     import argparse
 
     parser = argparse.ArgumentParser(description="Open WebOS Plus voice daemon")

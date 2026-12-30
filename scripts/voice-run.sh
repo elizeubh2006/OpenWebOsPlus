@@ -190,7 +190,7 @@ while [ ! -f "$STOP" ] && [ -f "$DAEMON" ]; do
   kill -TERM -"$child" 2>/dev/null
   child=""
   rm -f "$PIDF"
-  if [ -f "$STOP" ]; then
+  if [ "$rc" -eq 78 ] || [ -f "$STOP" ]; then
     break
   fi
   ran=$(($(date +%s) - started))

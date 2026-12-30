@@ -1,7 +1,7 @@
 import {setClockTime} from './clock-format.js';
 import {createAllApps} from './all-apps.js';
 import './compat.js';
-import {loadConfig, saveConfig, applyUsbConfig, readStoredConfigText} from './config.js';
+import {AI_ENABLED, loadConfig, saveConfig, applyUsbConfig, readStoredConfigText} from './config.js';
 import {applyActiveProfile} from './profiles.js';
 import {resolveOpenWebOSPlusPaths} from './usb.js';
 import {createBackgroundController} from './background.js';
@@ -84,7 +84,7 @@ const elements = {
 
 const voiceIndicator = createVoiceIndicator(elements.voiceIndicator);
 // Open WebOS Plus's voice assistant socket only runs while voice is turned on.
-setVoiceWsEnabled(!!(baseConfig.launcher && baseConfig.launcher.voiceEnabled));
+setVoiceWsEnabled(AI_ENABLED && !!(baseConfig.launcher && baseConfig.launcher.voiceEnabled));
 const weather = createWeatherPanel(elements.weatherPanel, getConfig, {
   isVisible: function () { return visible; }
 });
@@ -218,7 +218,7 @@ function syncBootLaunch(config, opts) {
 // cheap when all is current, and restarts the daemon on the code this Launch
 // Home version ships after an update.
 function syncVoice(config) {
-  if (!(config && config.launcher && config.launcher.voiceEnabled)) {
+  if (!AI_ENABLED || !(config && config.launcher && config.launcher.voiceEnabled)) {
     return Promise.resolve();
   }
   return enableVoice().catch(function (err) {
@@ -276,7 +276,7 @@ const settings = createSettingsPanel(elements.settingsPanel, getBaseConfig, {
   // Settings -> AI Voice turned the voice assistant on/off (already applied
   // and saved there).
   onVoiceEnabledChange: function (on) {
-    setVoiceWsEnabled(on);
+    setVoiceWsEnabled(AI_ENABLED && on);
   },
   // Inputs list: offer Live TV when the TV has channels tuned.
   hasTvChannels: function () {
