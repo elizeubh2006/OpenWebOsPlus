@@ -32,6 +32,51 @@ Outros modelos e versões não foram homologados neste procedimento. Confira a c
 - Computador e TV na mesma rede local. Descubra o endereço IP local da TV em suas configurações de rede.
 - Se possível, mantenha o acesso SSH disponível durante a configuração e confira a seção de restauração antes de prosseguir.
 
+Para obter acesso root execute usando o ip de sua tv e informando a versão do seu webOs:
+
+1. **Verifique se o Python 3.8 ou superior está instalado:**
+```bash
+python --version
+
+```
+
+
+*(Se o comando não for reconhecido, tente `python3 --version`.)*
+2. **Clone o repositório do SlopBro:**
+```bash
+git clone https://github.com/throwaway96/slopbro.git
+
+```
+
+
+3. **Acesse a pasta do projeto:**
+```bash
+cd slopbro
+
+```
+
+
+4. **Confira se o script e os arquivos estão presentes:**
+* No Windows (PowerShell/CMD): `dir`
+* No Linux/macOS: `ls`
+*(Você deve ver o arquivo `slopbro.py` e a pasta `wwwroot`.)*
+
+
+5. **Execute o script apontando para o IP da sua TV (webOS 5):**
+```bash
+python slopbro.py --webos-version 5 <IP_DA_SUA_TV>
+
+```
+
+
+* **Opcional (se precisar de logs detalhados):** adicione `--debug`.
+* **Opcional (se o script escolher a interface de rede errada):** adicione `--local-ip <IP_DO_SEU_PC>`.
+
+
+6. **Aceite o aviso de pareamento na tela da TV** usando o controle remoto e aguarde a conclusão automática do processo.
+
+
+
 > **Importante:** comandos executados como root têm acesso administrativo completo. Não sobrescreva partições KERNEL, ROOTFS ou TVSERVICE. Não exponha o SSH à Internet. Não publique chaves privadas, senhas, códigos de pareamento ou arquivos de credenciais. Atualizações de firmware podem alterar a compatibilidade e o acesso root.
 
 ### Onde executar os comandos?
