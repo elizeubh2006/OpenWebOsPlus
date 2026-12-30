@@ -1,0 +1,1 @@
+export const APP_VERSION = __OPEN_WEBOS_PLUS_VERSION__;

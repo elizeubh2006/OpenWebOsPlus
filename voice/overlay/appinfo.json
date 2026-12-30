@@ -1,0 +1,20 @@
+{
+  "id": "io.github.elizeubh2006.openwebosplus.voice",
+  "type": "web",
+  "main": "index.html",
+  "title": "Open WebOS Plus Voice",
+  "version": "1.0.0",
+  "vendor": "Elizeu de Souza Ferreira",
+  "icon": "icon.png",
+  "largeIcon": "icon.png",
+  "iconColor": "#0f3d4a",
+  "appDescription": "Voice answers for Open WebOS Plus",
+  "defaultWindowType": "card",
+  "transparent": false,
+  "noSplashOnLaunch": true,
+  "spinnerOnLaunch": false,
+  "visible": false,
+  "disableBackHistoryAPI": true,
+  "handlesRelaunch": true,
+  "uiRevision": 2
+}
