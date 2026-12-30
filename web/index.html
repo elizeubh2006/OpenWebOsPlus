@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Open WebOS Plus</title>
+<link rel="stylesheet" href="style.css">
+<main>
+<header><strong>◩ &nbsp; OPEN WEBOS PLUS</strong><button id="settings">Configurar</button></header>
+<section><div><div id="date"></div><div id="clock"></div></div>
+<aside><strong id="city">Clima local</strong><div id="weather" aria-live="polite">Escolha a cidade em Configurar</div>
+<a href="https://open-meteo.com/">Dados meteorológicos por Open-Meteo ↗</a></aside></section>
+<h1>Meus aplicativos</h1>
+<nav><button>YouTube</button><button>Netflix</button><button>LG Content Store</button></nav>
+<p id="tip" role="status">Use as setas e OK para ver como abrir cada aplicativo na TV.</p>
+</main>
+<div id="panel" hidden>
+<form>
+<h2>Preferências locais</h2>
+<label>Cidade para previsão <input id="place" maxlength="80" placeholder="Cidade, sem o estado"></label>
+<label>Ao ligar via Home Assistant
+<select id="source"><option value="">Manter padrão da TV</option><option>YouTube</option><option>Netflix</option></select></label>
+<p>Escolher um app gera o YAML. Aplique no Home Assistant para ativar. Para voltar ao padrão, desative a automação instalada.</p>
+<button>Salvar e voltar</button> <button type="button" id="cancel">Cancelar</button>
+<textarea readonly aria-label="Automação para copiar" hidden></textarea>
+</form></div>
+<script src="app.js"></script>
+</html>
