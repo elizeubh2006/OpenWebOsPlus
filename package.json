@@ -15,7 +15,7 @@
   },
   "devDependencies": {
     "@procot/webostv": "^1.2.6",
-    "@webos-tools/cli": "^3.2.5",
+    "@webos-tools/cli": "^3.2.6",
     "esbuild": "^0.25.0",
     "jsdom": "^30.1.2",
     "vitest": "^3.2.7"
