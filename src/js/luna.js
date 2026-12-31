@@ -37,7 +37,7 @@ export function lunaRequest(uri, options) {
       parameters: parameters,
       onSuccess: function (res) {
         if (res && res.returnValue === false) {
-          reject(new Error(res.errorText || 'Luna call failed'));
+          reject(options.keepFailure ? res : new Error(res.errorText || 'Luna call failed'));
           return;
         }
         resolve(res || {});
@@ -106,11 +106,121 @@ export function launchApp(id) {
   }), 5000);
 }
 
-export function getAppInfo(id) {
+export function getAppInfo(id, keepFailure) {
   return withTimeout(lunaRequest('luna://com.webos.applicationManager', {
     method: 'getAppInfo',
+    keepFailure: keepFailure === true,
     parameters: {id: id}
   }), 4000);
+}
+
+function serviceReason(err) {
+  if (!err) return '';
+  const details = err.details || {};
+  const reason = details.reason || err.errorText || err.message || err.reason ||
+    (typeof err === 'string' ? err : '');
+  const code = details.errorCode !== undefined ? details.errorCode : err.errorCode;
+  return [reason, code !== undefined ? 'código ' + code : ''].filter(Boolean).join(' · ');
+}
+
+// Keep only the removal metadata from the launcher's latest installed-app
+// list. Launch points and remembered titles cannot establish removability.
+const removalInfo = new Map();
+
+function indexRemovalInfo(apps) {
+  removalInfo.clear();
+  apps.forEach(function (entry) {
+    const info = entry && (entry.appInfo || entry);
+    if (!info || !info.id || typeof info.removable !== 'boolean') return;
+    if (entry.appId && entry.appId !== info.id) return;
+    removalInfo.set(info.id, {
+      id: info.id, removable: info.removable, visible: info.visible,
+      locked: info.locked, protected: info.protected, packageId: info.packageId,
+      installSource: info.installSource, type: info.type, folderPath: info.folderPath
+    });
+  });
+}
+
+export async function getRemovalInfo(id) {
+  let reason;
+  try {
+    const reply = await getAppInfo(id, true);
+    const info = reply.appInfo || reply;
+    if ((reply.appId && reply.appId !== id) || (info.id && info.id !== id)) {
+      removalInfo.delete(id);
+      return {};
+    }
+    if (typeof info.removable === 'boolean' || info.locked || info.protected ||
+        info.visible === false || (info.packageId && info.packageId !== id)) {
+      // Never reuse an older positive decision after a more recent denial.
+      removalInfo.delete(id);
+      return info;
+    }
+    reason = 'O webOS não informou removable em getAppInfo.';
+  } catch (err) {
+    reason = 'getAppInfo · ' + (serviceReason(err) || 'consulta indisponível');
+  }
+  // On retail TVs the launcher may read the catalog but not getAppInfo.
+  if (removalInfo.has(id)) return removalInfo.get(id);
+  throw new Error('Não foi possível verificar o aplicativo. ' + reason);
+}
+
+// Homebrew Channel waits for appInstallService/dev/remove to finish.
+async function removeWithHomebrew(id) {
+  const reply = await withTimeout(lunaRequest('luna://org.webosbrew.hbchannel.service', {
+    method: 'uninstall',
+    keepFailure: true,
+    parameters: {id: id}
+  }), 30000);
+  if (reply.returnValue !== true || reply.statusText !== 'Finished.') {
+    throw new Error('Remoção não confirmada pelo Homebrew Channel.');
+  }
+}
+
+// Store and factory apps use the general remove method. dev/remove is
+// restricted to developer installations and cannot substitute for it.
+function removeWithWebOS(id) {
+    return new Promise(function (resolve, reject) {
+      let handle;
+      let done = false;
+      const timer = setTimeout(function () {
+        finish(reject, new Error('Tempo esgotado aguardando a confirmação do webOS.'));
+      }, 30000);
+      function finish(callback, value) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        callback(value);
+        if (handle && handle.cancel) handle.cancel();
+      }
+      try {
+        handle = window.webOS.service.request('luna://com.webos.appInstallService', {
+          method: 'remove',
+          parameters: {id: id, subscribe: true},
+          onSuccess: function (res) {
+            if (!res || res.returnValue === false || res.statusValue === 25 ||
+                (res.subscribed === false && res.statusValue !== 31) || (res.id && res.id !== id) ||
+                (res.details && res.details.errorCode !== undefined)) finish(reject, res);
+            else if (res.statusValue === 31) finish(resolve);
+          },
+          onFailure: function (err) {
+            finish(reject, err);
+          }
+        });
+      } catch (err) { finish(reject, err); }
+    });
+}
+
+export async function removePackage(id, developer) {
+  try {
+    if (developer) await removeWithHomebrew(id);
+    else await removeWithWebOS(id);
+    removalInfo.delete(id);
+  } catch (err) {
+    const reason = serviceReason(err);
+    if (reason) throw new Error('Falha na remoção · ' + reason);
+    throw new Error('O serviço de desinstalação não confirmou a remoção.');
+  }
 }
 
 /**
@@ -176,6 +286,7 @@ export function readFileAsDataUrl(path) {
 function normalizeListedApps(res) {
   if (!res) return {apps: []};
 
+  if (Array.isArray(res.apps)) indexRemovalInfo(res.apps);
   if (Array.isArray(res.apps) && res.apps.length) {
     return {apps: res.apps};
   }

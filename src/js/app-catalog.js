@@ -70,6 +70,11 @@ function saveSoon(key) {
   }, 1500);
 }
 
+export function forgetApp(id) {
+  delete appMemoryAll()[id];
+  saveSoon(APP_MEMORY_KEY);
+}
+
 function rememberApp(id, title, icon) {
   if (!id || !title) return;
   const all = appMemoryAll();

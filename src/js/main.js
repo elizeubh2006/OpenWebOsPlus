@@ -1,5 +1,6 @@
 import {setClockTime} from './clock-format.js';
 import {createAllApps} from './all-apps.js';
+import {protectedId, uninstallApp, withoutApp} from './uninstall.js';
 import './compat.js';
 import {AI_ENABLED, loadConfig, saveConfig, setRemoteShortcut, applyUsbConfig, readStoredConfigText} from './config.js';
 import {applyActiveProfile} from './profiles.js';
@@ -29,7 +30,7 @@ import {
 } from './luna.js';
 import {isHomeApp, REMOTE_KEY} from './remote.js';
 import {isTerminalAppId, getAppIdCandidates} from './app-icons.js';
-import {setPreferBundledIcons} from './app-catalog.js';
+import {forgetApp, setPreferBundledIcons} from './app-catalog.js';
 import {setLiteImages} from './backgrounds.js';
 import {createVoiceIndicator} from './voice-indicator.js';
 import {createCustomScreensaver} from './screensaver.js';
@@ -338,24 +339,88 @@ function applyScreensaverSetting() {
 const shortcutDialog = document.getElementById('shortcut-dialog');
 const shortcutSave = document.getElementById('shortcut-save');
 const shortcutCancel = document.getElementById('shortcut-cancel');
-shortcutCancel.onclick = function () { shortcutDialog.close(); };
+const uninstallIcon = document.getElementById('uninstall-icon');
+const question = document.getElementById('shortcut-question');
+let removing = false;
+shortcutCancel.onclick = function () { if (!removing) shortcutDialog.close(); };
+shortcutDialog.addEventListener('cancel', function (event) {
+  if (removing) event.preventDefault();
+});
 shortcutDialog.addEventListener('keydown', function (event) {
   event.stopPropagation();
+  if (removing) {
+    event.preventDefault();
+    return;
+  }
   const code = event.keyCode;
   if (code === REMOTE_KEY.BACK || event.key === 'Backspace' || event.key === 'GoBack') {
     event.preventDefault();
     shortcutDialog.close();
   } else if (code === REMOTE_KEY.LEFT || code === REMOTE_KEY.UP) {
     event.preventDefault();
-    shortcutSave.focus();
+    shortcutDialog.querySelector('button').focus();
   } else if (code === REMOTE_KEY.RIGHT || code === REMOTE_KEY.DOWN) {
     event.preventDefault();
-    shortcutCancel.focus();
+    shortcutDialog.querySelector('button:last-of-type').focus();
   } else if (code === REMOTE_KEY.ENTER) {
     event.preventDefault();
     if (!event.repeat) document.activeElement.click();
   }
 });
+
+function askUninstall(tile) {
+  if (allApps.isOpen() !== tile.classList.contains('all-apps-tile')) return;
+  const id = tile.dataset.launchId;
+  if (protectedId(id)) {
+    showToast('Este aplicativo é protegido.');
+    return;
+  }
+  const title = tile.getAttribute('aria-label') || id;
+  uninstallIcon.style.display = 'inline';
+  shortcutDialog.insertBefore(shortcutCancel, shortcutSave);
+  question.textContent = 'Deseja desinstalar ' + title + '?';
+  shortcutSave.textContent = 'Desinstalar';
+  shortcutSave.onclick = async function () {
+    if (removing) return;
+    removing = true;
+    question.textContent = 'Desinstalando ' + title + '…';
+    question.tabIndex = -1;
+    question.focus();
+    shortcutSave.hidden = shortcutCancel.hidden = true;
+    let removed = false;
+    let message;
+    try {
+      await uninstallApp(id);
+      removed = true;
+      forgetApp(id);
+      allApps.invalidate(id);
+      setConfig(withoutApp(baseConfig, id));
+      message = title + ' foi desinstalado.';
+      try {
+        saveConfig(baseConfig);
+      } catch (err) {
+        message = 'Aplicativo desinstalado. Não foi possível salvar as preferências.';
+      }
+      await apps.refresh();
+      applyIconLayout();
+      scheduleAppScrollHints();
+    } catch (err) {
+      message = removed ? 'Aplicativo desinstalado. Falha ao atualizar a lista.' : err.message;
+    } finally {
+      removing = false;
+      question.removeAttribute('tabindex');
+      shortcutSave.hidden = shortcutCancel.hidden = false;
+      shortcutDialog.close();
+      if (removed) {
+        if (allApps.isOpen()) allApps.refocus();
+        else focus.focusHomeDock();
+      } else focus.focusElement(tile);
+      showToast(message);
+    }
+  };
+  shortcutDialog.showModal();
+  shortcutCancel.focus();
+}
 
 function askShortcut(button, tile) {
   if (!tile || !tile.matches('.app-tile[data-launch-id]') ||
@@ -365,7 +430,10 @@ function askShortcut(button, tile) {
   }
   const id = tile.dataset.launchId;
   const title = tile.getAttribute('aria-label') || id;
-  document.getElementById('shortcut-question').textContent =
+  uninstallIcon.style.display = 'none';
+  shortcutDialog.insertBefore(shortcutSave, shortcutCancel);
+  shortcutSave.textContent = 'Associar';
+  question.textContent =
     'Associar “' + title + '” ao botão ' + button.name.toLowerCase() + '?';
   shortcutSave.onclick = function () {
     shortcutDialog.close();
@@ -453,6 +521,7 @@ const focus = createFocusManager(document.getElementById('app'), {
       !channelStrip.isOpen() && !customScreensaver.isActive();
   },
   onColorHold: askShortcut,
+  onAppHold: askUninstall,
   onColor: function (button) {
     const id = (baseConfig.launcher.remoteShortcuts || {})[button.code];
     if (!id || typeof id !== 'string') return false;
