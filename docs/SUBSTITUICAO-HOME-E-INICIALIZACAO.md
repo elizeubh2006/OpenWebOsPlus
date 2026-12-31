@@ -333,3 +333,82 @@ Antes de atualizar o firmware, restaure a configuração de inicialização orig
 - [Hearth: documentação de inicialização](https://github.com/rudra-avatar/Hearth/blob/main/src/poweron/README.md) — referência para a configuração personalizada do bootd e sua reversão.
 
 Este guia descreve o resultado observado no modelo homologado. O acesso root é um pré-requisito e sua obtenção será documentada separadamente.
+
+ATUALIZAÇÕES: 
+## Inicialização automática após falta de energia e preservação do root
+
+Em testes realizados na LG 50UN8000PSD, com firmware 04.64.00
+e webOS 5.6.2, identificamos mecanismos redundantes de inicialização
+do Open WebOS Plus.
+
+### 1. Evitar inicialização redundante
+
+Nas configurações do Open WebOS Plus:
+
+1. Acesse **Settings → System**.
+2. Desative **Boot on TV start**.
+3. Desative **Launch on Home button**, caso esteja ativo.
+4. Salve as configurações.
+
+Mantenha o Home Chooser responsável pelo botão Home e o serviço
+nativo `bootd` responsável pela inicialização do launcher.
+
+Não modifique os scripts originais de inicialização do Homebrew
+Channel, responsáveis pelos serviços administrativos e SSH.
+
+### 2. Configurar todos os motivos de inicialização
+
+Edite somente a configuração personalizada:
+
+`/var/luna/preferences/bootd.json`
+
+O bloco `firstAppByPowerOnReason` deverá conter:
+
+```json
+"firstAppByPowerOnReason": {
+    "netflix": "netflix",
+    "amazon": "amazon",
+    "ivi": "ivi",
+    "remoteKey": "io.github.elizeubh2006.openwebosplus",
+    "micomPower": "io.github.elizeubh2006.openwebosplus",
+    "lastPowerOn": "io.github.elizeubh2006.openwebosplus",
+    "localKey": "io.github.elizeubh2006.openwebosplus"
+},
+```
+
+O parâmetro `lastPowerOn` foi identificado nos logs do sistema
+como o motivo de inicialização após uma interrupção de energia.
+
+Preserve o arquivo original `/etc/palm/bootd.json`.
+
+### 3. Validar e reiniciar
+
+Com acesso root previamente configurado, execute:
+
+```bash
+grep -A 9 firstAppByPowerOnReason /var/luna/preferences/bootd.json
+reboot
+```
+
+Após a reinicialização, valide:
+
+- Inicialização diretamente no Open WebOS Plus.
+- Funcionamento do botão Home.
+- Funcionamento da opção All apps.
+- Disponibilidade do servidor SSH.
+- Root status: ok no Homebrew Channel.
+- Inicialização após desligamento completo da alimentação.
+
+### 4. Recomendações importantes
+
+- Não reinstale o Developer Mode em uma TV já configurada com root.
+- Não utilize simultaneamente mecanismos redundantes de inicialização.
+- Não modifique ou bloqueie os scripts originais do Homebrew Channel.
+- Não sobrescreva partições do firmware.
+
+O acesso root e SSH permaneceu funcional nos testes de reinicialização
+e desligamento da alimentação após a remoção dos mecanismos redundantes.
+A causa exata da falha original, entretanto, não foi comprovada.
+
+A inicialização visual após falta de energia deve ser validada
+individualmente em cada modelo e versão de firmware.
