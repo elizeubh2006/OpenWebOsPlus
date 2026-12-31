@@ -1,6 +1,62 @@
 // @vitest-environment node
-import {describe, expect, it} from 'vitest';
-import {REMOTE_KEY, digitFromKey} from '../src/js/remote.js';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {COLOR_BUTTONS, REMOTE_KEY, createColorPress, digitFromKey} from '../src/js/remote.js';
+import {loadConfig, saveConfig, setRemoteShortcut} from '../src/js/config.js';
+
+describe('colored remote buttons', () => {
+  const red = COLOR_BUTTONS[0];
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('fires once on release despite repeated key events', () => {
+    const short = vi.fn();
+    const press = createColorPress(short, vi.fn());
+    press.down(red);
+    press.down(red);
+    press.down(red, true);
+    expect(short).not.toHaveBeenCalled();
+    press.up(red.code);
+    press.up(red.code);
+    expect(short).toHaveBeenCalledExactlyOnceWith(red);
+  });
+
+  it('holds for one second without a short action on release', () => {
+    vi.useFakeTimers();
+    const short = vi.fn();
+    const long = vi.fn();
+    const press = createColorPress(short, long);
+    press.down(red);
+    vi.advanceTimersByTime(999);
+    expect(long).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    press.down(red, true);
+    press.up(red.code);
+    expect(long).toHaveBeenCalledExactlyOnceWith(red);
+    expect(short).not.toHaveBeenCalled();
+  });
+
+  it('persists and removes a shortcut from older preferences', () => {
+    const storage = new Map();
+    vi.stubGlobal('localStorage', {
+      getItem: key => storage.get(key) || null,
+      setItem: (key, value) => storage.set(key, value)
+    });
+    const config = loadConfig();
+    delete config.launcher.remoteShortcuts;
+    saveConfig(config);
+    const current = loadConfig();
+    expect(current.launcher.remoteShortcuts).toEqual({});
+    setRemoteShortcut(current.launcher, red.code, 'test.app');
+    saveConfig(current);
+    const restored = loadConfig();
+    expect(restored.launcher.remoteShortcuts[403]).toBe('test.app');
+    setRemoteShortcut(restored.launcher, red.code, '');
+    saveConfig(restored);
+    expect(loadConfig().launcher.remoteShortcuts).toEqual({});
+  });
+});
 
 describe('remote key table', () => {
   it('defines the Channel Up / Channel Down keycodes', () => {

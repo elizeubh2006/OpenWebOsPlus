@@ -1,4 +1,4 @@
-import {REMOTE_KEY, digitFromKey} from './remote.js';
+import {REMOTE_KEY, COLOR_BUTTONS, createColorPress, digitFromKey} from './remote.js';
 import {
   isSettingsTextField,
   isEditingSettingsText,
@@ -1145,6 +1145,28 @@ export function createFocusManager(root, handlers) {
     }
   }
 
+  function colorsAllowed() {
+    const active = document.activeElement;
+    return !document.hidden && !document.body.classList.contains('settings-open') &&
+      !document.body.classList.contains('app-inactive') &&
+      !(active && (active.isContentEditable || active.matches('input, textarea, select'))) &&
+      (!handlers || !handlers.allowColors || handlers.allowColors());
+  }
+
+  const colorPress = createColorPress(function (button) {
+    if (!colorsAllowed() || !handlers) return;
+    if (handlers.onColor && handlers.onColor(button)) return;
+    if (button.handler && handlers[button.handler]) handlers[button.handler]();
+  }, function (button) {
+    if (colorsAllowed() && handlers && handlers.onColorHold) {
+      handlers.onColorHold(button, document.activeElement);
+    }
+  });
+
+  function onColorUp(event) {
+    colorPress.up(event.keyCode);
+  }
+
   function onKeyDown(event) {
     let code = event.keyCode;
     resetPointerAxis();
@@ -1216,27 +1238,11 @@ export function createFocusManager(root, handlers) {
       return;
     }
 
-    if (code === REMOTE_KEY.RED) {
-      if (handlers && handlers.onRed) {
-        event.preventDefault();
-        handlers.onRed();
-      }
-      return;
-    }
-
-    if (code === REMOTE_KEY.GREEN) {
-      if (handlers && handlers.onGreen) {
-        event.preventDefault();
-        handlers.onGreen();
-      }
-      return;
-    }
-
-    if (code === REMOTE_KEY.BLUE) {
-      if (handlers && handlers.onBlue) {
-        event.preventDefault();
-        handlers.onBlue();
-      }
+    const color = COLOR_BUTTONS.find(function (button) { return button.code === code; });
+    if (color) {
+      if (!colorsAllowed() || event.isComposing) return;
+      event.preventDefault();
+      colorPress.down(color, event.repeat);
       return;
     }
 
@@ -1330,6 +1336,11 @@ export function createFocusManager(root, handlers) {
   }
 
   document.addEventListener('keydown', onKeyDown);
+  document.addEventListener('keyup', onColorUp);
+  document.addEventListener('visibilitychange', colorPress.cancel);
+  document.addEventListener('focusout', colorPress.cancel);
+  window.addEventListener('blur', colorPress.cancel);
+  window.addEventListener('pagehide', colorPress.cancel);
   // Capture phase so we see the wheel even if a child stops bubbling.
   document.addEventListener('wheel', onWheel, {passive: false, capture: true});
   root.addEventListener('mousemove', onPointerMove);
@@ -1389,7 +1400,13 @@ export function createFocusManager(root, handlers) {
       return isFocusable(el) && focusItem(el);
     },
     destroy: function () {
+      colorPress.cancel();
       document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('keyup', onColorUp);
+      document.removeEventListener('visibilitychange', colorPress.cancel);
+      document.removeEventListener('focusout', colorPress.cancel);
+      window.removeEventListener('blur', colorPress.cancel);
+      window.removeEventListener('pagehide', colorPress.cancel);
       document.removeEventListener('wheel', onWheel, {capture: true});
       root.removeEventListener('mousemove', onPointerMove);
     }

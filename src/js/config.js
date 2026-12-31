@@ -70,6 +70,7 @@ export const DEFAULT_CONFIG = {
     }
   },
   launcher: {
+    remoteShortcuts: {},
     pinnedApps: [
       'netflix', 'amazon.html', 'youtube.leanback.v4', 'com.apple.appletv',
       'bbc.iplayer.lge', 'com.webos.app.browser', 'com.webos.app.mediadiscovery'
@@ -597,6 +598,13 @@ export function configFromBackup(data, current) {
     newer: newer,
     older: schema < CONFIG_SCHEMA_VERSION
   };
+}
+
+export function setRemoteShortcut(launcher, code, id) {
+  const shortcuts = Object.assign({}, launcher.remoteShortcuts);
+  if (id) shortcuts[code] = id;
+  else delete shortcuts[code];
+  launcher.remoteShortcuts = shortcuts;
 }
 
 export function saveConfig(config) {
