@@ -18,7 +18,7 @@
     "@webos-tools/cli": "^3.2.5",
     "esbuild": "^0.25.0",
     "jsdom": "^30.1.2",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.11"
   },
   "dependencies": {
     "qrcode-generator": "^2.0.4"
