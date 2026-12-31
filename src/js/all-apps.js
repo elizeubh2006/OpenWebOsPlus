@@ -60,6 +60,7 @@ export function createAllApps(options) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'app-tile all-apps-tile focusable';
+    button.dataset.launchId = app.launchId || app.id;
     button.dataset.focusIndex = String(5000 + index);
     button.setAttribute('aria-label', app.title);
 

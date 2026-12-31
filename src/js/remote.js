@@ -16,6 +16,39 @@ export const REMOTE_KEY = {
   CHANNEL_DOWN: 428
 };
 
+export const COLOR_BUTTONS = [
+  {code: REMOTE_KEY.RED, name: 'Vermelho', original: 'Pausar ou retomar música', handler: 'onRed'},
+  {code: REMOTE_KEY.GREEN, name: 'Verde', original: 'Próxima música', handler: 'onGreen'},
+  {code: REMOTE_KEY.YELLOW, name: 'Amarelo', original: 'Sem ação'},
+  {code: REMOTE_KEY.BLUE, name: 'Azul', original: 'Próximo papel de parede', handler: 'onBlue'}
+];
+
+// Keep the press registered after the timer fires, until the matching keyup.
+export function createColorPress(onShort, onLong) {
+  let held = null;
+  function cancel() {
+    if (held) clearTimeout(held.timer);
+    held = null;
+  }
+  return {
+    down: function (button, repeat) {
+      if (held || repeat) return;
+      held = {button: button, long: false};
+      held.timer = setTimeout(function () {
+        held.long = true;
+        onLong(button);
+      }, 1000);
+    },
+    up: function (code) {
+      if (!held || held.button.code !== code) return;
+      const press = held;
+      cancel();
+      if (!press.long) onShort(press.button);
+    },
+    cancel: cancel
+  };
+}
+
 // Number keys on the remote or a physical keyboard. The digit row reports
 // 1-9 as 49-57 and 0 as 48; the numeric keypad reports 0-9 as 96-105. event.key
 // covers layouts that report neither code. -1 means "not a number key".

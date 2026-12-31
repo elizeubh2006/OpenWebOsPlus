@@ -1,7 +1,7 @@
 import {setClockTime} from './clock-format.js';
 import {createAllApps} from './all-apps.js';
 import './compat.js';
-import {AI_ENABLED, loadConfig, saveConfig, applyUsbConfig, readStoredConfigText} from './config.js';
+import {AI_ENABLED, loadConfig, saveConfig, setRemoteShortcut, applyUsbConfig, readStoredConfigText} from './config.js';
 import {applyActiveProfile} from './profiles.js';
 import {resolveOpenWebOSPlusPaths} from './usb.js';
 import {createBackgroundController} from './background.js';
@@ -27,7 +27,7 @@ import {
   setScreensaverTimeout,
   execRoot
 } from './luna.js';
-import {isHomeApp} from './remote.js';
+import {isHomeApp, REMOTE_KEY} from './remote.js';
 import {isTerminalAppId, getAppIdCandidates} from './app-icons.js';
 import {setPreferBundledIcons} from './app-catalog.js';
 import {setLiteImages} from './backgrounds.js';
@@ -335,11 +335,59 @@ function applyScreensaverSetting() {
   return setScreensaverTimeout(mins).catch(function () { /* best-effort */ });
 }
 
+const shortcutDialog = document.getElementById('shortcut-dialog');
+const shortcutSave = document.getElementById('shortcut-save');
+const shortcutCancel = document.getElementById('shortcut-cancel');
+shortcutCancel.onclick = function () { shortcutDialog.close(); };
+shortcutDialog.addEventListener('keydown', function (event) {
+  event.stopPropagation();
+  const code = event.keyCode;
+  if (code === REMOTE_KEY.BACK || event.key === 'Backspace' || event.key === 'GoBack') {
+    event.preventDefault();
+    shortcutDialog.close();
+  } else if (code === REMOTE_KEY.LEFT || code === REMOTE_KEY.UP) {
+    event.preventDefault();
+    shortcutSave.focus();
+  } else if (code === REMOTE_KEY.RIGHT || code === REMOTE_KEY.DOWN) {
+    event.preventDefault();
+    shortcutCancel.focus();
+  } else if (code === REMOTE_KEY.ENTER) {
+    event.preventDefault();
+    if (!event.repeat) document.activeElement.click();
+  }
+});
+
+function askShortcut(button, tile) {
+  if (!tile || !tile.matches('.app-tile[data-launch-id]') ||
+      allApps.isOpen() !== tile.classList.contains('all-apps-tile')) {
+    showToast('Selecione um aplicativo na tela inicial ou em All apps.');
+    return;
+  }
+  const id = tile.dataset.launchId;
+  const title = tile.getAttribute('aria-label') || id;
+  document.getElementById('shortcut-question').textContent =
+    'Associar “' + title + '” ao botão ' + button.name.toLowerCase() + '?';
+  shortcutSave.onclick = function () {
+    shortcutDialog.close();
+    const launcher = Object.assign({}, baseConfig.launcher);
+    setRemoteShortcut(launcher, button.code, id);
+    try {
+      saveConfig(Object.assign({}, baseConfig, {launcher: launcher}));
+      baseConfig.launcher = launcher;
+      showToast(button.name + ' · ' + title);
+    } catch (err) {
+      showToast('Não foi possível salvar o atalho.');
+    }
+  };
+  shortcutDialog.showModal();
+  shortcutSave.focus();
+}
+
 const customScreensaver = createCustomScreensaver({
   rootEl: elements.customScreensaver,
   getConfig: getConfig,
   isBlocked: function () {
-    if (!visible) return true;
+    if (!visible || shortcutDialog.open) return true;
     // Another app or TV Settings has the remote: keys go there, so we'd count
     // as idle and start a 4K slideshow underneath it.
     if (document.body.classList.contains('app-inactive')) return true;
@@ -400,6 +448,18 @@ function stepAerialBackground(direction) {
 }
 
 const focus = createFocusManager(document.getElementById('app'), {
+  allowColors: function () {
+    return visible && !shortcutDialog.open && !settings.isVisible() &&
+      !channelStrip.isOpen() && !customScreensaver.isActive();
+  },
+  onColorHold: askShortcut,
+  onColor: function (button) {
+    const id = (baseConfig.launcher.remoteShortcuts || {})[button.code];
+    if (!id || typeof id !== 'string') return false;
+    if (allApps.isOpen()) allApps.hide();
+    apps.launchApp({id: id, exactId: true});
+    return true;
+  },
   onNumber: function (n) {
     // While the screensaver is showing, a key press dismisses it (screensaver.js)
     // rather than opening an app behind it.
@@ -851,6 +911,7 @@ async function refreshAll(opts) {
 // even though Open WebOS Plus is painted on top — remote OK does nothing until we
 // re-assert window focus and a real focusable tile.
 function reclaimInput() {
+  if (shortcutDialog.open) return;
   // Settings is open (e.g. after a screensaver preview): stay on the row the
   // user was on instead of jumping to the hidden dock.
   if (settings && settings.isVisible()) {

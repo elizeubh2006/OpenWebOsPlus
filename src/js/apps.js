@@ -40,7 +40,7 @@ export async function launchAppCandidates(ids) {
   return '';
 }
 
-const APP_ID = 'io.github.elizeubh2006.openwebosplus';
+export const APP_ID = 'io.github.elizeubh2006.openwebosplus';
 
 export function createAppGrid(container, getConfig, options) {
   let catalog = {};
@@ -79,6 +79,7 @@ export function createAppGrid(container, getConfig, options) {
     button.className = 'app-tile focusable';
     button.dataset.focusIndex = String(index);
     button.dataset.appId = app.id;
+    button.dataset.launchId = app.launchId || app.id;
     button.setAttribute('aria-label', app.title);
 
     const label = document.createElement('span');
@@ -97,6 +98,7 @@ export function createAppGrid(container, getConfig, options) {
   }
 
   function updateTile(button, app) {
+    button.dataset.launchId = app.launchId || app.id;
     tileApps.set(button, app);
     button.setAttribute('aria-label', app.title);
     const label = button.querySelector('.app-label');
@@ -190,11 +192,11 @@ export function createAppGrid(container, getConfig, options) {
     getAppIdCandidates((app && app.id) || '').forEach(addId);
     getAppIdCandidates((app && app.launchId) || '').forEach(addId);
 
-    const launched = await launchAppCandidates(ids);
+    const launched = await launchAppCandidates(app && app.exactId ? [app.id] : ids);
     if (launched) return launched;
 
     const label = app && app.title ? app.title : (app && app.id) || 'app';
-    if (options.onToast) options.onToast('Could not launch ' + label);
+    if (options.onToast) options.onToast('Aplicativo indisponível: ' + label);
     return '';
   }
 
@@ -230,7 +232,8 @@ export function createAppGrid(container, getConfig, options) {
       const current = tileApps.get(tiles[i]);
       if (!current || current.custom) continue;
       const info = await resolvePinnedApp(tiles[i].dataset.appId, fresh);
-      if (info.title !== current.title || info.icon !== current.icon) updateTile(tiles[i], info);
+      if (info.title !== current.title || info.icon !== current.icon ||
+          info.launchId !== current.launchId) updateTile(tiles[i], info);
     }
     if (listedAny) {
       catalog = fresh;

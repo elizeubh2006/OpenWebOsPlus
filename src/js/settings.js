@@ -1,7 +1,8 @@
-import {AI_ENABLED, configFromBackup, loadConfig, saveConfig, TIMEZONE_OPTIONS, coerceScreensaverMinutes} from './config.js';
-import {listInstalledApps} from './apps.js';
+import {AI_ENABLED, configFromBackup, loadConfig, saveConfig, setRemoteShortcut, TIMEZONE_OPTIONS, coerceScreensaverMinutes} from './config.js';
+import {APP_ID, listInstalledApps} from './apps.js';
+import {COLOR_BUTTONS} from './remote.js';
 import {lgHomeAppsToAdd} from './lg-home.js';
-import {isAppInstalled, loadAppCatalog, rememberApps, resolvePinnedApp, setIconSrc, lazyLoadIcon} from './app-catalog.js';
+import {isAppInstalled, isCatalogComplete, loadAppCatalog, rememberApps, resolvePinnedApp, setIconSrc, lazyLoadIcon} from './app-catalog.js';
 import {KNOWN_BUILTIN_APPS, getBuiltinAppIcon, getBuiltinAppTitle, BUILTIN_ICON_CHOICES} from './app-icons.js';
 import {
   loadBuiltinManifest,
@@ -3444,6 +3445,57 @@ export function createSettingsPanel(panel, getConfig, options) {
     inputsSection.appendChild(channelsHint);
     panes.inputs.appendChild(inputsSection);
 
+    const remoteSection = document.createElement('section');
+    remoteSection.className = 'settings-section';
+    remoteSection.innerHTML = '<h3>Atalhos do controle remoto</h3>' +
+      '<p class="settings-hint">Use ← e → para escolher um aplicativo ou volte à primeira opção para remover o atalho. ' +
+      'Salve as alterações. Na tela inicial ou em All apps, segure uma cor por um segundo sobre um aplicativo para associá-lo.</p>';
+    const saved = config.launcher.remoteShortcuts || {};
+    const pickers = COLOR_BUTTONS.map(function (button, index) {
+      const id = saved[button.code] || '';
+      const picker = createOptionStepper('', 1180 + index, [{value: id, label: id || button.original}], id);
+      const row = labeledControl(button.name, picker);
+      row.firstChild.style.color = ['#ff8585', '#73e89d', '#ffdc60', '#81baff'][index];
+      remoteSection.appendChild(row);
+      return picker;
+    });
+
+    function updateShortcuts(candidates, catalog) {
+      const names = new Map();
+      candidates.forEach(function (app) {
+        names.set(app.launchId || app.id, app.title || app.id);
+      });
+      customApps.forEach(function (app) {
+        if (app.launchId) names.set(app.launchId, app.title || app.launchId);
+      });
+      names.delete(APP_ID);
+      const choices = [];
+      names.forEach(function (title, id) {
+        const missing = isCatalogComplete(catalog) && !catalog[id];
+        choices.push({value: id, label: title + (missing ? ' (indisponível)' : '')});
+      });
+      COLOR_BUTTONS.forEach(function (button, i) {
+        const id = pickers[i].value;
+        const options = [{value: '', label: 'Original · ' + button.original}].concat(choices);
+        if (id && !names.has(id)) {
+          const missing = isCatalogComplete(catalog) && !catalog[id];
+          options.push({value: id, label: id + (missing ? ' (indisponível)' : '')});
+        }
+        pickers[i].setOptions(options, id);
+      });
+    }
+    updateShortcuts([], null);
+    const resetColors = document.createElement('button');
+    resetColors.type = 'button';
+    resetColors.className = 'settings-mini-btn focusable';
+    resetColors.dataset.focusIndex = '1184';
+    resetColors.textContent = 'Restaurar funções originais';
+    resetColors.addEventListener('click', function () {
+      pickers.forEach(function (picker) { picker.setValue(''); });
+    });
+    remoteSection.appendChild(resetColors);
+    panes.apps.appendChild(remoteSection);
+
     const appsSection = document.createElement('section');
     appsSection.className = 'settings-section';
     appsSection.innerHTML = '<h3>Pinned apps</h3><p class="settings-hint">Reorder or remove apps pinned to the home row.</p>';
@@ -3536,7 +3588,7 @@ export function createSettingsPanel(panel, getConfig, options) {
           return;
         }
         toAdd.forEach(function (id) { pinnedOrder.push(id); });
-        await loadAppsLists(pinnedList, addAppsList, config);
+        await loadAppsLists(pinnedList, addAppsList, updateShortcuts);
         importLgStatus.textContent = 'Added ' + toAdd.length + (toAdd.length === 1 ? ' app' : ' apps') +
           ' from LG\u2019s home screen, in LG\u2019s order, after the ones you had. Remove or move ' +
           'any of them above, then press Save to keep them.';
@@ -3564,7 +3616,7 @@ export function createSettingsPanel(panel, getConfig, options) {
     showHiddenToggle.checked = showHiddenApps;
     showHiddenToggle.addEventListener('change', function () {
       showHiddenApps = showHiddenToggle.checked;
-      loadAppsLists(pinnedList, addAppsList, config);
+      loadAppsLists(pinnedList, addAppsList, updateShortcuts);
     });
     appsSection.appendChild(labeledControl('Show hidden and system apps', showHiddenToggle));
 
@@ -3649,7 +3701,7 @@ export function createSettingsPanel(panel, getConfig, options) {
       customAppIdInput.value = '';
       customNameInput.value = '';
 
-      loadAppsLists(pinnedList, addAppsList, config);
+      loadAppsLists(pinnedList, addAppsList, updateShortcuts);
     });
     customSection.appendChild(addCustomBtn);
     panes.apps.appendChild(customSection);
@@ -3738,7 +3790,7 @@ export function createSettingsPanel(panel, getConfig, options) {
           } else {
             pinnedOrder.push(app.id);
           }
-          loadAppsLists(pinnedList, addAppsList, config);
+          loadAppsLists(pinnedList, addAppsList, updateShortcuts);
           renderDiscoverList();
           // The next app slides into this row; land on its +.
           if (keepFocus) refocusListButton(discoverList, index, [0]);
@@ -4184,6 +4236,9 @@ export function createSettingsPanel(panel, getConfig, options) {
       config.launcher.bootOnStart = bootToggle.checked;
       config.launcher.pinnedApps = pinnedOrder.slice();
       config.launcher.customApps = customApps.slice();
+      COLOR_BUTTONS.forEach(function (button, i) {
+        setRemoteShortcut(config.launcher, button.code, pickers[i].value);
+      });
       config.weather = {
         enabled: weatherToggle.checked,
         units: weatherUnitsSelect.value === 'f' ? 'f' : 'c',
@@ -4206,7 +4261,7 @@ export function createSettingsPanel(panel, getConfig, options) {
 
     await withDeadline(loadInputSettings(inputsList, config), 6000);
     if (gen !== renderGen || !visible) return;
-    await withDeadline(loadAppsLists(pinnedList, addAppsList, config), 8000);
+    await withDeadline(loadAppsLists(pinnedList, addAppsList, updateShortcuts), 8000);
     if (gen !== renderGen || !visible) return;
     attachInputScrollHelpers(body);
     // Load AI tab in background so Home settings stay snappy.
@@ -4324,7 +4379,7 @@ export function createSettingsPanel(panel, getConfig, options) {
     config.launcher.addedInputs = added;
   }
 
-  async function loadAppsLists(pinnedListEl, addContainer, config) {
+  async function loadAppsLists(pinnedListEl, addContainer, updateShortcuts) {
     // The old list stays up (and keeps focus) until the new one is ready; it
     // is cleared just before the synchronous rebuild below.
     const catalog = await loadAppCatalog();
@@ -4408,6 +4463,7 @@ export function createSettingsPanel(panel, getConfig, options) {
       return (a.title || a.id).localeCompare(b.title || b.id);
     });
 
+    updateShortcuts(candidates, catalog);
     const customLaunchIds = {};
     customApps.forEach(function (entry) {
       if (entry && entry.launchId) customLaunchIds[entry.launchId] = true;
@@ -4453,7 +4509,7 @@ export function createSettingsPanel(panel, getConfig, options) {
         if (pinnedOrder.indexOf(app.id) >= 0) return; // second OK before the redraw
         const keepFocus = document.activeElement === addBtn;
         pinnedOrder.push(app.id);
-        loadAppsLists(pinnedListEl, addContainer, config).then(function () {
+        loadAppsLists(pinnedListEl, addContainer, updateShortcuts).then(function () {
           // The next app slides into this row; land on its + (unless the
           // user already moved on while the list was loading).
           if (keepFocus && !panel.contains(document.activeElement)) {

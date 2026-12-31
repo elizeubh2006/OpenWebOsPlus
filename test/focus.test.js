@@ -5,12 +5,15 @@ const onNumber = vi.fn();
 const onChannelUp = vi.fn();
 const onChannelDown = vi.fn();
 const onBlue = vi.fn();
+const onRed = vi.fn();
+const onGreen = vi.fn();
 let root;
 
 function press(keyCode, key) {
   const event = new KeyboardEvent('keydown', {key: key || '', bubbles: true, cancelable: true});
   Object.defineProperty(event, 'keyCode', {value: keyCode});
   document.dispatchEvent(event);
+  document.dispatchEvent(new KeyboardEvent('keyup', {keyCode, bubbles: true}));
   return event;
 }
 
@@ -22,7 +25,7 @@ beforeAll(() => {
     onNumber: onNumber,
     onChannelUp: onChannelUp,
     onChannelDown: onChannelDown,
-    onBlue: onBlue
+    onBlue, onRed, onGreen
   });
 });
 
@@ -31,6 +34,8 @@ afterEach(() => {
   onChannelUp.mockClear();
   onChannelDown.mockClear();
   onBlue.mockClear();
+  onRed.mockClear();
+  onGreen.mockClear();
   document.body.className = '';
   root.innerHTML = '';
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -119,10 +124,12 @@ describe('blue-key routing', () => {
     expect(onBlue).toHaveBeenCalledTimes(1);
   });
 
-  it('does not fire onBlue for other colour keys', () => {
+  it('preserves the original red and green actions and leaves yellow idle', () => {
     press(403);
     press(404);
     press(405);
+    expect(onRed).toHaveBeenCalledTimes(1);
+    expect(onGreen).toHaveBeenCalledTimes(1);
     expect(onBlue).not.toHaveBeenCalled();
   });
 });
