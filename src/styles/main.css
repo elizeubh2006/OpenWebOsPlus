@@ -2688,6 +2688,30 @@ body.settings-open .settings-panel .ai-provider-card.focused {
   max-width: 280px;
 }
 
+#shortcut-dialog {
+  background: #182234;
+  color: white;
+  border: 0;
+  border-radius: 22px;
+  padding: 36px;
+  max-width: 60vw;
+  font-size: 30px;
+  text-align: center;
+  overflow-wrap: break-word;
+}
+
+#shortcut-dialog::backdrop { background: rgba(0,0,0,.7); }
+#shortcut-dialog button {
+  font: inherit;
+  background: #33435e;
+  color: white;
+  margin: 10px;
+  padding: 14px 28px;
+  border: 0;
+  border-radius: 12px;
+}
+#shortcut-dialog button:focus { background: white; color: #182234; outline: 4px solid #53bcff; }
+
 .toast {
   position: absolute;
   left: 50%;

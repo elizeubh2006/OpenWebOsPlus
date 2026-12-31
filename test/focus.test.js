@@ -5,12 +5,16 @@ const onNumber = vi.fn();
 const onChannelUp = vi.fn();
 const onChannelDown = vi.fn();
 const onBlue = vi.fn();
+const onRed = vi.fn();
+const onGreen = vi.fn();
+const onAppHold = vi.fn();
 let root;
 
 function press(keyCode, key) {
   const event = new KeyboardEvent('keydown', {key: key || '', bubbles: true, cancelable: true});
   Object.defineProperty(event, 'keyCode', {value: keyCode});
   document.dispatchEvent(event);
+  document.dispatchEvent(new KeyboardEvent('keyup', {keyCode, bubbles: true}));
   return event;
 }
 
@@ -22,18 +26,41 @@ beforeAll(() => {
     onNumber: onNumber,
     onChannelUp: onChannelUp,
     onChannelDown: onChannelDown,
-    onBlue: onBlue
+    onBlue, onRed, onGreen, onAppHold
   });
 });
 
 afterEach(() => {
+  vi.useRealTimers();
+  onAppHold.mockClear();
   onNumber.mockClear();
   onChannelUp.mockClear();
   onChannelDown.mockClear();
   onBlue.mockClear();
+  onRed.mockClear();
+  onGreen.mockClear();
   document.body.className = '';
   root.innerHTML = '';
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+});
+
+it.each(['', 'all-apps-tile'])('separates short OK from holding OK on a tile %s', (extra) => {
+  vi.useFakeTimers();
+  root.innerHTML = '<button class="focusable app-tile ' + extra + '" data-launch-id="demo"></button>';
+  const tile = root.firstChild;
+  tile.onclick = vi.fn();
+  tile.focus();
+  press(13, 'Enter');
+  expect(tile.onclick).toHaveBeenCalledTimes(1);
+  tile.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+  vi.advanceTimersByTime(999);
+  expect(onAppHold).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  tile.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, repeat: true}));
+  tile.dispatchEvent(new KeyboardEvent('keyup', {key: 'Enter', bubbles: true}));
+  expect(onAppHold).toHaveBeenCalledTimes(1);
+  expect(onAppHold).toHaveBeenCalledWith(tile);
+  expect(tile.onclick).toHaveBeenCalledTimes(1);
 });
 
 afterAll(() => {
@@ -119,10 +146,12 @@ describe('blue-key routing', () => {
     expect(onBlue).toHaveBeenCalledTimes(1);
   });
 
-  it('does not fire onBlue for other colour keys', () => {
+  it('preserves the original red and green actions and leaves yellow idle', () => {
     press(403);
     press(404);
     press(405);
+    expect(onRed).toHaveBeenCalledTimes(1);
+    expect(onGreen).toHaveBeenCalledTimes(1);
     expect(onBlue).not.toHaveBeenCalled();
   });
 });

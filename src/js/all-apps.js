@@ -60,6 +60,7 @@ export function createAllApps(options) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'app-tile all-apps-tile focusable';
+    button.dataset.launchId = app.launchId || app.id;
     button.dataset.focusIndex = String(5000 + index);
     button.setAttribute('aria-label', app.title);
 
@@ -153,6 +154,13 @@ export function createAllApps(options) {
 
   return {
     show: show,
+    invalidate: function (id) {
+      loadGen += 1;
+      listed = open && listed ? listed.filter(function (app) { return app.id !== id; }) : null;
+      if (listed && listed.length) render(listed);
+      else if (open) hide();
+      listedAt = 0;
+    },
     hide: hide,
     isOpen: function () { return open; },
     /** After Open WebOS Plus regains input: stay on the app the remote was on. */

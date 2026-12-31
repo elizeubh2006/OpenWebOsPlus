@@ -1,4 +1,4 @@
-import {REMOTE_KEY, digitFromKey} from './remote.js';
+import {REMOTE_KEY, COLOR_BUTTONS, createColorPress, digitFromKey} from './remote.js';
 import {
   isSettingsTextField,
   isEditingSettingsText,
@@ -1145,6 +1145,36 @@ export function createFocusManager(root, handlers) {
     }
   }
 
+  function colorsAllowed() {
+    const active = document.activeElement;
+    return !document.hidden && !document.body.classList.contains('settings-open') &&
+      !document.body.classList.contains('app-inactive') &&
+      !(active && (active.isContentEditable || active.matches('input, textarea, select'))) &&
+      (!handlers || !handlers.allowColors || handlers.allowColors());
+  }
+
+  const tilePress = createColorPress(function (button) {
+    if (!colorsAllowed() || !handlers) return;
+    if (button.tile) {
+      if (document.activeElement === button.tile) button.tile.click();
+      return;
+    }
+    if (handlers.onColor && handlers.onColor(button)) return;
+    if (button.handler && handlers[button.handler]) handlers[button.handler]();
+  }, function (button) {
+    if (button.tile) {
+      if (colorsAllowed() && document.activeElement === button.tile) handlers.onAppHold(button.tile);
+      return;
+    }
+    if (colorsAllowed() && handlers && handlers.onColorHold) {
+      handlers.onColorHold(button, document.activeElement);
+    }
+  });
+
+  function onPressUp(event) {
+    tilePress.up(event.key === 'Enter' ? REMOTE_KEY.ENTER : event.keyCode);
+  }
+
   function onKeyDown(event) {
     let code = event.keyCode;
     resetPointerAxis();
@@ -1216,27 +1246,11 @@ export function createFocusManager(root, handlers) {
       return;
     }
 
-    if (code === REMOTE_KEY.RED) {
-      if (handlers && handlers.onRed) {
-        event.preventDefault();
-        handlers.onRed();
-      }
-      return;
-    }
-
-    if (code === REMOTE_KEY.GREEN) {
-      if (handlers && handlers.onGreen) {
-        event.preventDefault();
-        handlers.onGreen();
-      }
-      return;
-    }
-
-    if (code === REMOTE_KEY.BLUE) {
-      if (handlers && handlers.onBlue) {
-        event.preventDefault();
-        handlers.onBlue();
-      }
+    const color = COLOR_BUTTONS.find(function (button) { return button.code === code; });
+    if (color) {
+      if (!colorsAllowed() || event.isComposing) return;
+      event.preventDefault();
+      tilePress.down(color, event.repeat);
       return;
     }
 
@@ -1324,12 +1338,22 @@ export function createFocusManager(root, handlers) {
       }
       if (active && active.classList.contains('focusable')) {
         event.preventDefault();
-        active.click();
+        if (handlers && handlers.onAppHold && active.matches('.app-tile[data-launch-id]') &&
+            colorsAllowed() && !event.isComposing) {
+          tilePress.down({code: code, tile: active}, event.repeat);
+        } else {
+          active.click();
+        }
       }
     }
   }
 
   document.addEventListener('keydown', onKeyDown);
+  document.addEventListener('keyup', onPressUp);
+  document.addEventListener('visibilitychange', tilePress.cancel);
+  document.addEventListener('focusout', tilePress.cancel);
+  window.addEventListener('blur', tilePress.cancel);
+  window.addEventListener('pagehide', tilePress.cancel);
   // Capture phase so we see the wheel even if a child stops bubbling.
   document.addEventListener('wheel', onWheel, {passive: false, capture: true});
   root.addEventListener('mousemove', onPointerMove);
@@ -1389,7 +1413,13 @@ export function createFocusManager(root, handlers) {
       return isFocusable(el) && focusItem(el);
     },
     destroy: function () {
+      tilePress.cancel();
       document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('keyup', onPressUp);
+      document.removeEventListener('visibilitychange', tilePress.cancel);
+      document.removeEventListener('focusout', tilePress.cancel);
+      window.removeEventListener('blur', tilePress.cancel);
+      window.removeEventListener('pagehide', tilePress.cancel);
       document.removeEventListener('wheel', onWheel, {capture: true});
       root.removeEventListener('mousemove', onPointerMove);
     }
