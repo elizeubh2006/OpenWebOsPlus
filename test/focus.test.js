@@ -7,6 +7,7 @@ const onChannelDown = vi.fn();
 const onBlue = vi.fn();
 const onRed = vi.fn();
 const onGreen = vi.fn();
+const onAppHold = vi.fn();
 let root;
 
 function press(keyCode, key) {
@@ -25,11 +26,13 @@ beforeAll(() => {
     onNumber: onNumber,
     onChannelUp: onChannelUp,
     onChannelDown: onChannelDown,
-    onBlue, onRed, onGreen
+    onBlue, onRed, onGreen, onAppHold
   });
 });
 
 afterEach(() => {
+  vi.useRealTimers();
+  onAppHold.mockClear();
   onNumber.mockClear();
   onChannelUp.mockClear();
   onChannelDown.mockClear();
@@ -39,6 +42,25 @@ afterEach(() => {
   document.body.className = '';
   root.innerHTML = '';
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+});
+
+it.each(['', 'all-apps-tile'])('separates short OK from holding OK on a tile %s', (extra) => {
+  vi.useFakeTimers();
+  root.innerHTML = '<button class="focusable app-tile ' + extra + '" data-launch-id="demo"></button>';
+  const tile = root.firstChild;
+  tile.onclick = vi.fn();
+  tile.focus();
+  press(13, 'Enter');
+  expect(tile.onclick).toHaveBeenCalledTimes(1);
+  tile.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+  vi.advanceTimersByTime(999);
+  expect(onAppHold).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  tile.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, repeat: true}));
+  tile.dispatchEvent(new KeyboardEvent('keyup', {key: 'Enter', bubbles: true}));
+  expect(onAppHold).toHaveBeenCalledTimes(1);
+  expect(onAppHold).toHaveBeenCalledWith(tile);
+  expect(tile.onclick).toHaveBeenCalledTimes(1);
 });
 
 afterAll(() => {

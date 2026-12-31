@@ -1153,18 +1153,26 @@ export function createFocusManager(root, handlers) {
       (!handlers || !handlers.allowColors || handlers.allowColors());
   }
 
-  const colorPress = createColorPress(function (button) {
+  const tilePress = createColorPress(function (button) {
     if (!colorsAllowed() || !handlers) return;
+    if (button.tile) {
+      if (document.activeElement === button.tile) button.tile.click();
+      return;
+    }
     if (handlers.onColor && handlers.onColor(button)) return;
     if (button.handler && handlers[button.handler]) handlers[button.handler]();
   }, function (button) {
+    if (button.tile) {
+      if (colorsAllowed() && document.activeElement === button.tile) handlers.onAppHold(button.tile);
+      return;
+    }
     if (colorsAllowed() && handlers && handlers.onColorHold) {
       handlers.onColorHold(button, document.activeElement);
     }
   });
 
-  function onColorUp(event) {
-    colorPress.up(event.keyCode);
+  function onPressUp(event) {
+    tilePress.up(event.key === 'Enter' ? REMOTE_KEY.ENTER : event.keyCode);
   }
 
   function onKeyDown(event) {
@@ -1242,7 +1250,7 @@ export function createFocusManager(root, handlers) {
     if (color) {
       if (!colorsAllowed() || event.isComposing) return;
       event.preventDefault();
-      colorPress.down(color, event.repeat);
+      tilePress.down(color, event.repeat);
       return;
     }
 
@@ -1330,17 +1338,22 @@ export function createFocusManager(root, handlers) {
       }
       if (active && active.classList.contains('focusable')) {
         event.preventDefault();
-        active.click();
+        if (handlers && handlers.onAppHold && active.matches('.app-tile[data-launch-id]') &&
+            colorsAllowed() && !event.isComposing) {
+          tilePress.down({code: code, tile: active}, event.repeat);
+        } else {
+          active.click();
+        }
       }
     }
   }
 
   document.addEventListener('keydown', onKeyDown);
-  document.addEventListener('keyup', onColorUp);
-  document.addEventListener('visibilitychange', colorPress.cancel);
-  document.addEventListener('focusout', colorPress.cancel);
-  window.addEventListener('blur', colorPress.cancel);
-  window.addEventListener('pagehide', colorPress.cancel);
+  document.addEventListener('keyup', onPressUp);
+  document.addEventListener('visibilitychange', tilePress.cancel);
+  document.addEventListener('focusout', tilePress.cancel);
+  window.addEventListener('blur', tilePress.cancel);
+  window.addEventListener('pagehide', tilePress.cancel);
   // Capture phase so we see the wheel even if a child stops bubbling.
   document.addEventListener('wheel', onWheel, {passive: false, capture: true});
   root.addEventListener('mousemove', onPointerMove);
@@ -1400,13 +1413,13 @@ export function createFocusManager(root, handlers) {
       return isFocusable(el) && focusItem(el);
     },
     destroy: function () {
-      colorPress.cancel();
+      tilePress.cancel();
       document.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('keyup', onColorUp);
-      document.removeEventListener('visibilitychange', colorPress.cancel);
-      document.removeEventListener('focusout', colorPress.cancel);
-      window.removeEventListener('blur', colorPress.cancel);
-      window.removeEventListener('pagehide', colorPress.cancel);
+      document.removeEventListener('keyup', onPressUp);
+      document.removeEventListener('visibilitychange', tilePress.cancel);
+      document.removeEventListener('focusout', tilePress.cancel);
+      window.removeEventListener('blur', tilePress.cancel);
+      window.removeEventListener('pagehide', tilePress.cancel);
       document.removeEventListener('wheel', onWheel, {capture: true});
       root.removeEventListener('mousemove', onPointerMove);
     }
